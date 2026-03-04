@@ -46,6 +46,13 @@ class HeadWobbler:
             generation = self._generation
         self.audio_queue.put((generation, SAMPLE_RATE, buf))
 
+    def feed_pcm(self, audio: "NDArray[np.int16]", sample_rate: int) -> None:
+        """Thread-safe: push raw PCM audio into the consumer queue."""
+        buf = audio.reshape(1, -1) if audio.ndim == 1 else audio
+        with self._state_lock:
+            generation = self._generation
+        self.audio_queue.put((generation, sample_rate, buf))
+
     def start(self) -> None:
         """Start the head wobbler loop in a thread."""
         self._stop_event.clear()

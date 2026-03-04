@@ -48,6 +48,10 @@ yolo_vision = [
 mediapipe_vision = [
   "mediapipe==0.10.14",
 ]
+gemini_elevenlabs = [
+  "google-genai>=1.0",
+  "elevenlabs>=1.0",
+]
 all_vision = [
   "torch>=2.1",
   "transformers==5.0.0rc2",

@@ -107,6 +107,23 @@ class Config:
     # Required
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")  # The key is downloaded in console.py if needed
 
+    # Speech provider: "openai" (default) or "gemini_elevenlabs"
+    SPEECH_PROVIDER = os.getenv("SPEECH_PROVIDER", "openai")
+    GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "")
+    ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
+    ELEVENLABS_MODEL = os.getenv("ELEVENLABS_MODEL", "eleven_v3")
+
+    # Map OpenAI voice names to ElevenLabs voice IDs
+    ELEVENLABS_VOICE_MAP: dict[str, str] = {
+        "cedar": "pNInz6obpgDQGcFmaJgB",
+        "alloy": "EXAVITQu4vr4xnSDxMaL",
+        "aria": "21m00Tcm4TlvDq8ikWAM",
+        "ballad": "yoZ06aMxZJJ28mfd3POQ",
+        "verse": "ErXwobaYiN019PkySvjV",
+        "sage": "MF3mGyEYCl7XYWbV9V6O",
+        "coral": "jBpfuIE2acCO8z3wKNLl",
+    }
+
     # Optional
     MODEL_NAME = os.getenv("MODEL_NAME", "gpt-realtime")
     HF_HOME = os.getenv("HF_HOME", "./cache")

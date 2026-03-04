@@ -282,6 +282,19 @@ def get_tool_specs(exclusion_list: list[str] = []) -> list[Dict[str, Any]]:
     return [spec for spec in ALL_TOOL_SPECS if spec.get("name") not in exclusion_list]
 
 
+def get_tool_specs_gemini(exclusion_list: list[str] = []) -> list[Dict[str, Any]]:
+    """Get tool specs in Gemini function_declarations format.
+
+    Gemini expects bare function declarations (name, description, parameters)
+    without the ``{"type": "function", ...}`` wrapper used by OpenAI.
+    """
+    specs = get_tool_specs(exclusion_list=exclusion_list)
+    return [
+        {k: v for k, v in spec.items() if k != "type"}
+        for spec in specs
+    ]
+
+
 # Dispatcher
 def _safe_load_obj(args_json: str) -> Dict[str, Any]:
     try:
@@ -300,6 +313,29 @@ async def dispatch_tool_call(tool_name: str, args_json: str, deps: ToolDependenc
         return {"error": f"unknown tool: {tool_name}"}
 
     args = _safe_load_obj(args_json)
+    try:
+        return await tool(deps, **args)
+    except Exception as e:
+        msg = f"{type(e).__name__}: {e}"
+        logger.exception("Tool error in %s: %s", tool_name, msg)
+        return {"error": msg}
+
+
+async def dispatch_tool_call_gemini(
+    tool_name: str,
+    args: Dict[str, Any],
+    deps: ToolDependencies,
+) -> Dict[str, Any]:
+    """Dispatch a tool call using a pre-parsed args dict (Gemini format).
+
+    Gemini provides function-call arguments as a dict rather than a JSON
+    string, so this skips the JSON-parsing step of ``dispatch_tool_call``.
+    """
+    tool = ALL_TOOLS.get(tool_name)
+
+    if not tool:
+        return {"error": f"unknown tool: {tool_name}"}
+
     try:
         return await tool(deps, **args)
     except Exception as e:

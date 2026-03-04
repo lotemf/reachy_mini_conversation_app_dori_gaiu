@@ -31,7 +31,22 @@ def parse_args() -> Tuple[argparse.Namespace, list]:  # type: ignore
         default=None,
         help="[Optional] Robot name/prefix for Zenoh topics (must match daemon's --robot-name). Only needed for development with multiple robots.",
     )
-    return parser.parse_known_args()
+    parser.add_argument(
+        "--speech-provider",
+        choices=["openai", "gemini_elevenlabs"],
+        default=None,
+        help="Speech pipeline provider (default: from SPEECH_PROVIDER env var or 'openai')",
+    )
+
+    args, rest = parser.parse_known_args()
+
+    # CLI flag overrides the env-var / config default
+    if args.speech_provider is not None:
+        from reachy_mini_conversation_app.config import config
+
+        config.SPEECH_PROVIDER = args.speech_provider
+
+    return args, rest
 
 
 def handle_vision_stuff(args: argparse.Namespace, current_robot: ReachyMini) -> Tuple[CameraWorker | None, Any, Any]:

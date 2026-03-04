@@ -11,6 +11,7 @@ from pathlib import Path
 import gradio as gr
 
 from .config import LOCKED_PROFILE, config
+from .handler_base import ConversationHandler
 
 
 class PersonalityUI:
@@ -108,7 +109,8 @@ class PersonalityUI:
         self.person_name_tb = gr.Textbox(label="Personality name", interactive=not is_locked)
         self.person_instr_ta = gr.TextArea(label="Personality instructions", lines=10, interactive=not is_locked)
         self.tools_txt_ta = gr.TextArea(label="tools.txt", lines=10, interactive=not is_locked)
-        self.voice_dropdown = gr.Dropdown(label="Voice", choices=["cedar"], value="cedar", interactive=not is_locked)
+        initial_voices = list(config.ELEVENLABS_VOICE_MAP.keys()) if config.SPEECH_PROVIDER == "gemini_elevenlabs" else ["cedar"]
+        self.voice_dropdown = gr.Dropdown(label="Voice", choices=initial_voices, value="cedar", interactive=not is_locked)
         self.new_personality_btn = gr.Button("New personality", interactive=not is_locked)
         self.available_tools_cg = gr.CheckboxGroup(label="Available tools (helper)", choices=[], value=[], interactive=not is_locked)
         self.save_btn = gr.Button("Save personality (instructions + tools)", interactive=not is_locked)
@@ -130,7 +132,7 @@ class PersonalityUI:
         ]
 
     # ---------- Event wiring ----------
-    def wire_events(self, handler: Any, blocks: gr.Blocks) -> None:
+    def wire_events(self, handler: ConversationHandler, blocks: gr.Blocks) -> None:
         """Attach event handlers to components within a Blocks context."""
 
         async def _apply_personality(selected: str) -> tuple[str, str]:

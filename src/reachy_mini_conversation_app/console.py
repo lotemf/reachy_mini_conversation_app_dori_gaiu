@@ -1,11 +1,11 @@
 """Bidirectional local audio stream with optional settings UI.
 
-In headless mode, there is no Gradio UI. If the OpenAI API key is not
+In headless mode, there is no Gradio UI. If the required API key is not
 available via environment/.env, we expose a minimal settings page via the
 Reachy Mini Apps settings server to let non-technical users enter it.
 
 The settings UI is served from this package's ``static/`` folder and offers a
-single password field to set ``OPENAI_API_KEY``. Once set, we persist it to the
+single password field to set the API key. Once set, we persist it to the
 app instance's ``.env`` file (if available) and proceed to start streaming.
 """
 
@@ -23,7 +23,7 @@ from scipy.signal import resample
 from reachy_mini import ReachyMini
 from reachy_mini.media.media_manager import MediaBackend
 from reachy_mini_conversation_app.config import LOCKED_PROFILE, config
-from reachy_mini_conversation_app.openai_realtime import OpenaiRealtimeHandler
+from reachy_mini_conversation_app.handler_base import ConversationHandler
 from reachy_mini_conversation_app.headless_personality_ui import mount_personality_routes
 
 
@@ -49,13 +49,13 @@ class LocalStream:
 
     def __init__(
         self,
-        handler: OpenaiRealtimeHandler,
+        handler: ConversationHandler,
         robot: ReachyMini,
         *,
         settings_app: Optional[FastAPI] = None,
         instance_path: Optional[str] = None,
     ):
-        """Initialize the stream with an OpenAI realtime handler and pipelines.
+        """Initialize the stream with a conversation handler and pipelines.
 
         - ``settings_app``: the Reachy Mini Apps FastAPI to attach settings endpoints.
         - ``instance_path``: directory where per-instance ``.env`` should be stored.
@@ -305,10 +305,18 @@ class LocalStream:
 
         self._settings_initialized = True
 
+    def _has_required_api_keys(self) -> bool:
+        """Check whether required API keys are set for the current provider."""
+        if config.SPEECH_PROVIDER == "gemini_elevenlabs":
+            return bool(config.GOOGLE_API_KEY and str(config.GOOGLE_API_KEY).strip()) and bool(
+                config.ELEVENLABS_API_KEY and str(config.ELEVENLABS_API_KEY).strip()
+            )
+        return bool(config.OPENAI_API_KEY and str(config.OPENAI_API_KEY).strip())
+
     def launch(self) -> None:
         """Start the recorder/player and run the async processing loops.
 
-        If the OpenAI key is missing, expose a tiny settings UI via the
+        If the required API key is missing, expose a tiny settings UI via the
         Reachy Mini settings server to collect it before starting streams.
         """
         self._stop_event.clear()
@@ -330,6 +338,17 @@ class LocalStream:
                             config.OPENAI_API_KEY = new_key
                         except Exception:
                             pass
+                    # Also update Gemini/ElevenLabs keys
+                    for env_name, attr in [
+                        ("GOOGLE_API_KEY", "GOOGLE_API_KEY"),
+                        ("ELEVENLABS_API_KEY", "ELEVENLABS_API_KEY"),
+                    ]:
+                        val = os.getenv(env_name, "").strip()
+                        if val:
+                            try:
+                                setattr(config, attr, val)
+                            except Exception:
+                                pass
                     if LOCKED_PROFILE is None:
                         new_profile = os.getenv("REACHY_MINI_CUSTOM_PROFILE")
                         if new_profile is not None:
@@ -340,8 +359,8 @@ class LocalStream:
             except Exception:
                 pass  # Instance .env loading is optional; continue with defaults
 
-        # If key is still missing, try to download one from HuggingFace
-        if not (config.OPENAI_API_KEY and str(config.OPENAI_API_KEY).strip()):
+        # For OpenAI provider: if key is still missing, try to download one from HuggingFace
+        if config.SPEECH_PROVIDER == "openai" and not (config.OPENAI_API_KEY and str(config.OPENAI_API_KEY).strip()):
             logger.info("OPENAI_API_KEY not set, attempting to download from HuggingFace...")
             try:
                 from gradio_client import Client
@@ -359,11 +378,14 @@ class LocalStream:
         self._init_settings_ui_if_needed()
 
         # If key is still missing -> wait until provided via the settings UI
-        if not (config.OPENAI_API_KEY and str(config.OPENAI_API_KEY).strip()):
-            logger.warning("OPENAI_API_KEY not found. Open the app settings page to enter it.")
+        if not self._has_required_api_keys():
+            if config.SPEECH_PROVIDER == "gemini_elevenlabs":
+                logger.warning("GOOGLE_API_KEY and/or ELEVENLABS_API_KEY not set. Configure them in .env.")
+            else:
+                logger.warning("OPENAI_API_KEY not found. Open the app settings page to enter it.")
             # Poll until the key becomes available (set via the settings UI)
             try:
-                while not (config.OPENAI_API_KEY and str(config.OPENAI_API_KEY).strip()):
+                while not self._has_required_api_keys():
                     time.sleep(0.2)
             except KeyboardInterrupt:
                 logger.info("Interrupted while waiting for API key.")
@@ -391,7 +413,7 @@ class LocalStream:
             except Exception:
                 pass
             self._tasks = [
-                asyncio.create_task(self.handler.start_up(), name="openai-handler"),
+                asyncio.create_task(self.handler.start_up(), name="speech-handler"),
                 asyncio.create_task(self.record_loop(), name="stream-record-loop"),
                 asyncio.create_task(self.play_loop(), name="stream-play-loop"),
             ]

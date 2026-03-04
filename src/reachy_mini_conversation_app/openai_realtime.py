@@ -18,6 +18,7 @@ from websockets.exceptions import ConnectionClosedError
 
 from reachy_mini_conversation_app.config import config
 from reachy_mini_conversation_app.prompts import get_session_voice, get_session_instructions
+from reachy_mini_conversation_app.handler_base import ConversationHandler
 from reachy_mini_conversation_app.tools.core_tools import (
     ToolDependencies,
     get_tool_specs,
@@ -53,7 +54,7 @@ def _compute_response_cost(usage: Any) -> float:
     return cost
 
 
-class OpenaiRealtimeHandler(AsyncStreamHandler):
+class OpenaiRealtimeHandler(ConversationHandler, AsyncStreamHandler):
     """An OpenAI realtime handler for fastrtc Stream."""
 
     def __init__(self, deps: ToolDependencies, gradio_mode: bool = False, instance_path: Optional[str] = None):
